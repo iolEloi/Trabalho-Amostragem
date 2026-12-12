@@ -13,16 +13,18 @@ header-includes:
 ```{r setup, include=FALSE}
 #install.packages('ragg')
 #install.packages('readxl')
+#install.packages('sampling')
 
 library(ragg)
 library(readxl)
+library(sampling)
 
 knitr::opts_chunk$set(echo = TRUE, dev = "ragg_png", dpi = 200, cache = TRUE)
 ```
 
 # Introdução 
 
-Este trabalho surge com o intuito de estudar, em uma população simulada de tamanho $N = 200000$ e estratos pré-determinados, as seguintes covariáveis:
+Este trabalho surge com o intuito de estudar, em uma população simulada de tamanho $N = 200000$ e estratos pré-determinados (A, B, C, D) de respectivos tamanhos $N_A = 10318$, $N_B = 32723$, $N_C = 72081$ e $N_D = 84878$, as seguintes covariáveis:
 
 \begin{itemize}
     \item $Y_1$ = renda da pessoa (R\$), desde que, com trabalho regular.
@@ -32,17 +34,37 @@ Este trabalho surge com o intuito de estudar, em uma população simulada de tam
     \item $Y_5$ = estado civil da pessoa entrevistada (solteiro, casado, união estável, separado/divorciado, viúvo).
 \end{itemize}
 
-No caso, buscaremos tanto obter os parâmetros da população, a fim de entendê-la, como *estimar* tais parâmetros e analisar os resultados das estimativas dentro das propriedades prescritas pela teoria, levando a ideia de que o que estamos fazendo seria o equivalente a um estudo demográfico de algum município de médio porte, quase como São Carlos (\textbf{coloquei assim pra justificar analisar todas as covariáveis, mas, se preferirem, a gente muda. Tenho que ver com o Fogo, também, a questão das proporções no estado civil, porque não sei se ficaria esquisito meter um bando de dummy e sair mexendo, isso é pra ser um trabalho de quarto semestre...}).
+No caso, buscaremos tanto obter os parâmetros da população, a fim de entendê-la, como *estimar* tais parâmetros e analisar os resultados das estimativas dentro das propriedades prescritas pela teoria, levando a ideia de que o que estamos fazendo seria o equivalente a um estudo demográfico de algum município de médio porte, quase como São Carlos. Por decisão subjetiva de nossa parte, as medidas consideradas mais importantes para nosso estudo serão ligadas às médias e proporções, portanto, escolheremos, mais à frente, o tamanho da amostra final a partir dos erros relativos a essas medidas em específico.
 
 
 # Desenvolvimento
 
-### Análises a nível populacional
+### Análises a nível populacional (calcular os parâmetros)
 
 Primeiramente, iniciemos com a importação do conjunto de dados contendo a população:
 ```{r, echo = TRUE}
+# mude para seu caminho
 pop = read_excel('/home/elio/Downloads/datasets/Amostrgm_2026_2_pop.xlsx')
 ```
 
 
+
+### Amostra piloto e obtenção do tamanho amostral adequado estimado
+
+A princípio, sabemos as proporções de cada um dos 4 estratos feitos a partir da variável
+Renda:
+
+```{r, echo = TRUE}
+prop_A = 10318/200000
+prop_B = 32723/200000
+prop_C = 72081/200000
+prop_D = 84878/200000
+```
+
+
+Sendo assim, se escolhermos um tamanho amostral para a amostra piloto de $n = 50$, e fizermos, inicialmente, a alocação proporcional, teremos:
+
+```{r, echo = TRUE}
+
+```
 
