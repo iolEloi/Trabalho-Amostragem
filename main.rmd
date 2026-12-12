@@ -34,7 +34,7 @@ Este trabalho surge com o intuito de estudar, em uma população simulada de tam
     \item $Y_5$ = estado civil da pessoa entrevistada (solteiro, casado, união estável, separado/divorciado, viúvo).
 \end{itemize}
 
-No caso, buscaremos tanto obter os parâmetros da população, a fim de entendê-la, como *estimar* tais parâmetros e analisar os resultados das estimativas dentro das propriedades prescritas pela teoria, levando a ideia de que o que estamos fazendo seria o equivalente a um estudo demográfico de algum município de médio porte, quase como São Carlos. Por decisão subjetiva de nossa parte, as medidas consideradas mais importantes para nosso estudo serão ligadas às médias e proporções, portanto, escolheremos, mais à frente, o tamanho da amostra final a partir dos erros relativos a essas medidas em específico.
+No caso, buscaremos tanto obter os parâmetros da população, a fim de entendê-la, como *estimar* tais parâmetros e analisar os resultados das estimativas dentro das propriedades prescritas pela teoria, levando a ideia de que o que estamos fazendo seria o equivalente a um estudo demográfico de algum município de médio porte, quase como São Carlos. Por decisão subjetiva, as medidas consideradas mais importantes para nosso estudo serão as médias e, portanto, escolheremos, mais à frente, o tamanho da amostra final a partir dos erros relativos a essas medidas em específico.
 
 
 # Desenvolvimento
@@ -62,9 +62,25 @@ prop_D = 84878/200000
 ```
 
 
-Sendo assim, se escolhermos um tamanho amostral para a amostra piloto de $n = 50$, e fizermos, inicialmente, a alocação proporcional, teremos:
+Sendo assim, se escolhermos um tamanho amostral para a amostra piloto de $n = 100$, e fizermos, inicialmente, a alocação proporcional, teremos:
 
 ```{r, echo = TRUE}
+n_A = ceiling(100*prop_A)
+n_B = ceiling(100*prop_B)
+n_C = ceiling(100*prop_C)
+n_D = ceiling(100*prop_D)
 
+cat('n_A =', n_A, 'n_B = ', n_B, 'n_C =', n_C, 'n_D =', n_D)
 ```
 
+Tendo tais proporções, podemos fazer a amostragem pela função *strata()* do pacote *sampling* do R:
+
+```{r, echo = TRUE}
+set.seed(412)
+
+# Note que os dados não vêm agrupados e ordenados por estrato, e, portanto, precisaremos ordenar:
+pop_ord <- pop[order(pop$estrato), ]
+
+# Agora, podemos fazer a amostragem:
+
+```
