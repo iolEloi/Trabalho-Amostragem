@@ -82,5 +82,13 @@ set.seed(412)
 pop_ord <- pop[order(pop$estrato), ]
 
 # Agora, podemos fazer a amostragem:
+indices <- strata(
+  data = pop_ord,
+  stratanames = "estrato",
+  size = c(n_A, n_B, n_C, n_D),
+  method = "srswr"
+)
 
+# Amostra piloto:
+amostra_pil <- getdata(pop_ord, indices)
 ```
