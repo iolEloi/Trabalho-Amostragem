@@ -2,25 +2,40 @@
 title: "Trabalho de Amostragem"
 author: "Elói, Eric, Paulo"
 date: "2026-12-09"
+lang: pt-BR
 output:
-  pdf_document:
+  bookdown::pdf_document2:
     latex_engine: pdflatex
+    toc: false
+    number_sections: true
 header-includes:
   - \pdfcompresslevel=9
   - \pdfobjcompresslevel=3
 ---
-
 ```{r setup, include=FALSE}
-#install.packages('ragg')
-#install.packages('readxl')
-#install.packages('sampling')
+#install.packages(c('ragg', 'readxl', 'sampling', 'dplyr', 'ggplot2', 'knitr'))
 
 library(ragg)
 library(readxl)
 library(sampling)
+library(dplyr)
+library(ggplot2)
+library(knitr)
 
-knitr::opts_chunk$set(echo = TRUE, dev = "ragg_png", dpi = 200, cache = TRUE)
+options(knitr.kable.NA = "-")
+
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  dev = "ragg_png",
+  dpi = 200,
+  fig.align = "center",
+  out.width = "75%",
+  cache = TRUE
+)
 ```
+
 
 # Introdução 
 
@@ -39,20 +54,215 @@ No caso, buscaremos tanto obter os parâmetros da população, a fim de entendê
 
 # Desenvolvimento
 
-### Análises a nível populacional (calcular os parâmetros)
+## Análises a nível populacional (calcular os parâmetros)
 
 Primeiramente, iniciemos com a importação do conjunto de dados contendo a população:
+
 ```{r, echo = TRUE}
 # mude para seu caminho
 pop = read_excel('/home/elio/Downloads/datasets/Amostrgm_2026_2_pop.xlsx')
 ```
 
+Podemos, então, partir para a caracterização da população.
+
+### Variáveis quantitativas
+
+Para identificar o comportamento das distribuições das covariáveis quantitativas Renda, Idade e Gastos, iniciemos observando os histogramas (no caso de idade, gráfico de barras). As figuras 1, 2 e 3 os trazem, com os eixos $Ox$ daqueles feitos sobre as variáveis Renda e Gastos, que têm valores discrepantes muito grandes e muito pouco frequentes que dificultam a visualização sendo limitados para evitar esse problema. 
+
+```{r hist-renda-pop, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = "Histograma da variável Renda ($Y_1$) na população (eixo Ox limitado)."}
+ggplot(pop, aes(x = renda)) +
+  coord_cartesian(xlim = c(0, 20000)) +
+  geom_histogram(bins = 500, fill = "steelblue", color = "white") +
+  labs(x = "Renda (R$)", y = "Frequência Absoluta") +
+  theme_minimal()
+```
+
+```{r bar-idade-pop, echo = TRUE, fig.width = 6.5, fig.height = 4, fig.cap = "Gráfico de barras da variável Idade ($Y_2$) na população."}
+ggplot(pop, aes(x = idade)) +
+  geom_bar(fill = "steelblue", color = "white", width = 0.8) +
+  scale_x_continuous(breaks = seq(0, max(pop$idade, na.rm = TRUE), by = 5)) +
+  labs(x = "Idade (anos)", y = "Frequência Absoluta") +
+  theme_minimal()
+```
+
+```{r hist-gasto-pop, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = "Histograma da variável Gastos ($Y_3$) na população."}
+ggplot(pop, aes(x = gasto)) +
+  coord_cartesian(xlim = c(0, 10000)) +
+  geom_histogram(bins = 500, fill = "steelblue", color = "white") +
+  labs(x = "Gastos (R$)", y = "Frequência Absoluta") +
+  theme_minimal()
+```
+Vemos um comportamento bastante assimétrico à direita nas três, o que seria esperado, uma vez que indivíduos com rendas muito altas são raros, com os gastos estando diretamente atrelados a essa questão, e idades muito altas também costumam ser raras. Vemos uma moda próxima de 2500 reais para a renda, na idade, temos uma moda entre 27 e 29 anos, e, para os gastos, a moda aparenta estar entre cerca de 1071 e 1428 reais.
 
 
-### Amostra piloto e obtenção do tamanho amostral adequado estimado
+Para ter noção da questão de máximos, concentrações e dispersões de uma maneira mais direta, podemos ver as tabela com variáveis resumo destas variáveis, com as medidas de locação sendo apresentadas na Tabela 1, e as variabilidades (inclusive, com suas decomposições em *entre* e *dentro* dos estratos) estão na Tabela 2.
 
-A princípio, sabemos as proporções de cada um dos 4 estratos feitos a partir da variável
-Renda:
+
+```{r tab-summary-quant-pop, echo = TRUE}
+tab_summary <- rbind(
+  "Y1 - Renda (R$)"   = summary(pop$renda)[1:6],
+  "Y2 - Idade (anos)" = summary(pop$idade)[1:6],
+  "Y3 - Gastos (R$)"  = summary(pop$gasto)[1:6]
+)
+
+kable(
+  round(tab_summary, 2),
+  col.names = c("Mín.", "1º Q.", "Mediana", "Média", "3º Q.", "Máx."),
+  caption = "Medidas resumo (summary) das variáveis quantitativas na população."
+)
+```
+
+```{r tab-decomp-var, echo = TRUE}
+decomp_variancia <- function(df, variavel, rotulo) {
+  y <- df[[variavel]]
+  N <- length(y)
+  mu <- mean(y)
+  sigma2_total <- mean((y - mu)^2)
+  
+  por_estrato <- df %>%
+    group_by(estrato) %>%
+    summarise(
+      W_h      = n() / N,
+      mu_h     = mean(.data[[variavel]]),
+      sigma2_h = mean((.data[[variavel]] - mean(.data[[variavel]]))^2),
+      .groups  = "drop"
+    )
+  
+  sigma2_d <- sum(por_estrato$W_h * por_estrato$sigma2_h)
+  sigma2_e <- sum(por_estrato$W_h * (por_estrato$mu_h - mu)^2)
+  
+  data.frame(
+    Variavel     = rotulo,
+    Sigma2_Total = round(sigma2_total, 2),
+    Sigma2_d     = round(sigma2_d, 2),
+    Sigma2_e     = round(sigma2_e, 2),
+    Prop_Entre   = round((sigma2_e / sigma2_total) * 100, 2),
+    stringsAsFactors = FALSE
+  )
+}
+
+tab_var <- rbind(
+  decomp_variancia(pop, "renda", "Y1 - Renda"),
+  decomp_variancia(pop, "idade", "Y2 - Idade"),
+  decomp_variancia(pop, "gasto", "Y3 - Gastos")
+)
+
+kable(
+  tab_var,
+  col.names = c(
+    "Variável",
+    "$\\sigma^2$",
+    "$\\sigma_d^2$ (Dentro)",
+    "$\\sigma_e^2$ (Entre)",
+    "$\\sigma_e^2 / \\sigma^2$ (\\%)"
+  ),
+  caption = "Decomposição da variância populacional dentro e entre os estratos.",
+  align = "lrrrr",
+  row.names = FALSE,
+  escape = FALSE
+)
+```
+
+
+Temos, então, que a maior renda é de mais de 461 mil reais e os gastos máximos são de mais de 179 mil reais, o que justifica os problemas de visualização dos histogramas irrestritos, de fato. uma vez que ambos estes valores são muito distantes do terceiro quartil, são, claramente, discrepantes. Vemos algo semelhante com a idade, com o indivíduo mais velho tendo 120 anos de idade, sendo que o terceiro quartil é de 52 anos.
+
+Quanto às variabilidades, vemos aquilo que se esperaria - variáveis em maior escala com maior variabilidade, e a variabilidade das variáveis monetárias é imensa. Quanto às decomposições, podemos pensar que aquelas com maior percentual da variância sendo regido pela variabilidade *entre* estratos são aquelas com comportamento mais diferente entre os estratos, e era de se esperar que a variável que foi utilizada para a criação dos estratos em si - a Renda - e aquela que está fortemente atrelada a ela - os Gastos - iriam ter variabilidade entre estratos particularmente grande, em proporção. Isso também pode ser verificado nos Boxplots destas variáveis por estrato, nas Figuras 4, 5 e 6.
+
+```{r box-renda-pop, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = "Boxplot da variável Renda ($Y_1$) por estrato na população."}
+ggplot(pop, aes(x = estrato, y = renda, fill = estrato)) +
+  geom_boxplot() +
+  labs(x = "Estrato", y = "Renda (R$)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+
+
+```{r box-idade-pop, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = "Boxplot da variável Idade ($Y_2$) por estrato na população."}
+ggplot(pop, aes(x = estrato, y = idade, fill = estrato)) +
+  geom_boxplot() +
+  labs(x = "Estrato", y = "Idade (anos)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+
+
+```{r box-gasto-pop, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = "Boxplot da variável Gastos ($Y_3$) por estrato na população."}
+ggplot(pop, aes(x = estrato, y = gasto, fill = estrato)) +
+  geom_boxplot() +
+  labs(x = "Estrato", y = "Gastos (R$)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+
+
+Por fim, uma vez que um de nossos objetivos é ajustar uma reta de regressão buscando explicar o comportamento dos gastos médios a partir da renda, e os próprios dados foram gerados considerando que tal relação existe, podemos fazer um gráfico de dispersão para verificar tal comportamento. Além disso, podemos, também, ilustrar como o cruzamento das duas variáveis acontece dentro de cada estrato. O gráfico em questão é encontrado na Figura 7.
+
+```{r disp-gasto-renda, echo = TRUE, fig.width = 6.5, fig.height = 4.5, fig.cap = "Gráfico de dispersão entre Renda ($Y_1$) e Gastos ($Y_3$) na população, por estrato."}
+ggplot(pop, aes(x = renda, y = gasto, color = estrato)) +
+  geom_point(alpha = 0.85, size = 0.8) +
+  scale_color_manual(values = c(
+    "A" = "#D62728",
+    "B" = "#1F77B4",
+    "C" = "#2CA02C",
+    "D" = "#FF7F0E"
+  )) +
+  guides(color = guide_legend(override.aes = list(alpha = 1, size = 3))) +
+  labs(
+    x = "Renda (R$)",
+    y = "Gastos (R$)",
+    color = "Estrato"
+  ) +
+  theme_minimal()
+```
+
+Assim, temos que, de fato, pode-se dizer que existe uma relação linear entre a Renda e os Gastos na população, e vemos que, de fato, a relação ocorre, também, de forma direta dentro dos estratos, onde o estrato A é aquele que agrupa os indivíduos com maiores rendas e, consequentemente, maiores gastos, o estrato B é o segundo maior neste quesito, e o C e o D, respectivamente, são os dois menores, relativamente.
+
+
+### Variáveis qualitativas
+
+```{r tab-qual-pop, echo = TRUE}
+resumo_qual <- function(vetor, nome_col) {
+  tab <- as.data.frame(table(vetor))
+  colnames(tab) <- c(nome_col, "Frequencia")
+  tab$Proporcao <- round(tab$Frequencia / sum(tab$Frequencia) * 100, 2)
+  tab
+}
+
+kable(
+  resumo_qual(pop$estrato, "Estrato"),
+  col.names = c("Estrato", "Frequência Absoluta (Nh)", "Proporção (%)"),
+  caption = "Distribuição populacional dos estratos.",
+  align = "lrr",
+  row.names = FALSE
+)
+
+```
+
+```{r, echo = TRUE}
+kable(
+  resumo_qual(pop$sexo, "Sexo"),
+  col.names = c("Sexo", "Frequência Absoluta", "Proporção (%)"),
+  caption = "Distribuição populacional da variável Sexo (Y4).",
+  align = "lrr",
+  row.names = FALSE
+)
+
+kable(
+  resumo_qual(pop$ecivil, "Estado Civil"),
+  col.names = c("Estado Civil", "Frequência Absoluta", "Proporção (%)"),
+  caption = "Distribuição populacional da variável Estado Civil (Y5).",
+  align = "lrr",
+  row.names = FALSE
+)
+```
+
+
+## Amostra piloto e obtenção do tamanho amostral adequado estimado
+
+A princípio, sabemos as proporções de cada um dos 4 estratos feitos a partir da variável Renda:
 
 ```{r, echo = TRUE}
 prop_A = 10318/200000
@@ -61,8 +271,7 @@ prop_C = 72081/200000
 prop_D = 84878/200000
 ```
 
-
-Sendo assim, se escolhermos um tamanho amostral para a amostra piloto de $n = 100$, e fizermos, inicialmente, a alocação proporcional, teremos:
+Sendo assim, se escolhermos um tamanho amostral para a amostra piloto de $n = 100$, e fizermos, inicialmente, a alocação proporcional, ou seja, com $n_h = n W_h$, teremos:
 
 ```{r, echo = TRUE}
 n_A = ceiling(100*prop_A)
@@ -92,3 +301,304 @@ indices <- strata(
 # Amostra piloto:
 amostra_pil <- getdata(pop_ord, indices)
 ```
+
+Com essa amostra, podemos, então, obter o tamanho da amostra final. Aqui, calcularemos qual seria para um $\varepsilon \leq 150$ para a *renda*, uma vez que é aquela de maior magnitude, e, portanto, aquela cujo erro amostral deverá ser maior, em geral, e fixamos um nível de significância de $0.05$:
+
+$$
+n = \left\lceil \frac{z_{\alpha/2}^2 \sum_{h=1}^{H} W_h s_h^2}{\varepsilon^2} \right\rceil
+$$
+
+Que, computacionalmente, foi calculado da seguinte forma:
+
+```{r, echo = TRUE}
+W_h <- c(prop_A, prop_B, prop_C, prop_D)
+s2_h   <- tapply(amostra_pil$renda, amostra_pil$estrato, var)
+ybar_h <- tapply(amostra_pil$renda, amostra_pil$estrato, mean)
+  
+n = ceiling(1.96**2*sum(W_h * s2_h) / 150**2)
+```
+
+Temos, portanto, que o tamanho de amostra obtido como o ideal para garantir $\varepsilon \leq 150$ com um nível de significância $\alpha = 0.05$, com base na amostra piloto, é de aproximadamente $1260$ (no caso, $1253$, mas preferimos um número "redondo").
+
+
+## Amostra final 
+
+### Alocação Ótima de Neyman
+
+Definido o tamanho total da amostra como $n = 1260$, aplicamos a alocação ótima de Neyman, que considera o tamanho populacional ($N_h$), a variabilidade da renda estimada pela amostra piloto ($S_h$) e o custo unitário de entrevista ($c_h$) em cada estrato:
+
+$$n_h = n \cdot \frac{N_h S_h / \sqrt{c_h}}{\sum_{k=1}^{H} N_k S_k / \sqrt{c_k}}$$
+
+```{r, echo = TRUE}
+n <- 1260
+
+N_h <- c(A = 10318, B = 32723, C = 72081, D = 84878)
+c_h <- c(A = 40, B = 25, C = 15, D = 10)
+
+S_h <- tapply(amostra_pil$renda, amostra_pil$estrato, sd)
+S_h <- S_h[c("A", "B", "C", "D")]
+
+n_h <- n * (N_h * S_h / sqrt(c_h)) / sum(N_h * S_h / sqrt(c_h))
+n_h <- ceiling(n_h)
+
+while (any(n_h > N_h)) {
+  n_h <- pmin(n_h, N_h)
+  N_h_corrigido <- ifelse(n_h == N_h, 0, N_h)
+  S_h_corrigido <- ifelse(n_h == N_h, 0, S_h)
+  c_h_corrigido <- ifelse(n_h == N_h, 1, c_h)
+  n_restante <- n - sum(n_h)
+  pesos_rest <- N_h_corrigido * S_h_corrigido / sqrt(c_h_corrigido)
+  n_h <- n_h + ceiling(n_restante * pesos_rest / sum(pesos_rest))
+}
+
+tabela_neyman <- data.frame(
+  Estrato = names(N_h),
+  Populacao = as.integer(N_h),
+  Custo = as.numeric(c_h),
+  DP_Piloto = round(as.numeric(S_h), 2),
+  Amostra = as.integer(n_h),
+  stringsAsFactors = FALSE
+)
+
+tabela_neyman <- rbind(
+  tabela_neyman,
+  data.frame(
+    Estrato = "Total",
+    Populacao = sum(N_h),
+    Custo = NA,
+    DP_Piloto = NA,
+    Amostra = sum(n_h)
+  )
+)
+
+kable(
+  tabela_neyman,
+  col.names = c("Estrato", "População (Nh)", "Custo (ch)", "DP da Renda (Sh)", "Amostra (nh)"),
+  caption = "Parâmetros e resultado final da Alocação Ótima de Neyman (n fixado = 1260).",
+  align = "lrrrr",
+  row.names = FALSE
+)
+```
+
+No estrato A, mesmo sendo o menor grupo populacional ($10.318$) e tendo o maior custo por entrevista ($40$), a amostra alocada foi a maior ($630$). Isso acontece porque a renda nesse grupo varia muito (desvio-padrão de aproximadamente $19.791{,}36$), o que exige mais entrevistados para conseguir uma estimativa precisa.
+
+Já no estrato D, a situação se inverte: é o maior grupo populacional ($84.878$) e o mais barato de amostrar ($10$), mas recebeu a menor alocação ($109$). Como a renda é bem homogênea (desvio-padrão de $207{,}95$), poucas pessoas já conseguem representar bem esse estrato.
+
+Por fim, a soma das amostras deu $1261$ devido ao arredondamento para cima. Na prática, para fechar exatamente os $1260$, basta tirar uma pessoa do estrato A, deixando-o com $629$.
+
+
+### Amostragem Estratificada e Análise Descritiva da Amostra
+
+Com a alocação definida, realizamos a seleção da amostra aleatória simples com reposição (AAS com reposição) dentro de cada estrato e caracterizamos a amostra obtida antes de calcular as estimativas.
+
+```{r, echo = TRUE}
+set.seed(23)
+indices_final <- strata(
+  data = pop_ord,
+  stratanames = "estrato",
+  size = as.vector(n_h),
+  method = "srswr"
+)
+
+amostra_final <- getdata(pop_ord, indices_final)
+
+N <- sum(N_h)
+W_h <- N_h / N
+```
+
+A amostra final extraída possui **`r nrow(amostra_final)`** indivíduos, distribuídos entre os estratos conforme a tabela abaixo:
+
+```{r, echo = TRUE}
+tabela_estratos <- as.data.frame(table(amostra_final$estrato))
+colnames(tabela_estratos) <- c("Estrato", "Frequencia")
+tabela_estratos$Proporcao <- round(
+  tabela_estratos$Frequencia / sum(tabela_estratos$Frequencia) * 100, 2
+)
+
+kable(
+  tabela_estratos,
+  col.names = c("Estrato", "Frequência (nh)", "Proporção Amostral (%)"),
+  caption = "Distribuição da amostra final por estrato.",
+  align = "lrr",
+  row.names = FALSE
+)
+```
+
+Em seguida, apresentamos as medidas descritivas das variáveis quantitativas por estrato e as frequências das variáveis qualitativas na amostra:
+
+```{r, echo = TRUE, fig.cap = 'Boxplots comparando as taxas de casos para cada nível de cada uma das três variáveis categóricas: Idade, Tempo e  Ano.'}
+desc_quant <- amostra_final %>%
+  group_by(estrato) %>%
+  summarise(
+    Renda_Media = round(mean(renda), 2),
+    Renda_DP    = round(sd(renda), 2),
+    Idade_Media = round(mean(idade), 2),
+    Idade_DP    = round(sd(idade), 2),
+    Gasto_Media = round(mean(gasto), 2),
+    Gasto_DP    = round(sd(gasto), 2)
+  )
+
+kable(
+  desc_quant,
+  col.names = c("Estrato", "Renda Média", "Renda DP", "Idade Média", "Idade DP", "Gasto Médio", "Gasto DP"),
+  caption = "Medidas descritivas das variáveis quantitativas por estrato na amostra.",
+  align = "lrrrrrr",
+  row.names = FALSE
+)
+
+tabela_sexo <- as.data.frame(table(amostra_final$sexo))
+colnames(tabela_sexo) <- c("Sexo", "Frequencia")
+tabela_sexo$Proporcao <- round(tabela_sexo$Frequencia / sum(tabela_sexo$Frequencia) * 100, 2)
+
+kable(
+  tabela_sexo,
+  col.names = c("Sexo", "Frequência", "Proporção (%)"),
+  caption = "Distribuição de frequência do Sexo na amostra.",
+  align = "lrr",
+  row.names = FALSE
+)
+
+tabela_ecivil <- as.data.frame(table(amostra_final$ecivil))
+colnames(tabela_ecivil) <- c("Estado_Civil", "Frequencia")
+tabela_ecivil$Proporcao <- round(tabela_ecivil$Frequencia / sum(tabela_ecivil$Frequencia) * 100, 2)
+
+kable(
+  tabela_ecivil,
+  col.names = c("Estado Civil", "Frequência", "Proporção (%)"),
+  caption = "Distribuição de frequência do Estado Civil na amostra.",
+  align = "lrr",
+  row.names = FALSE
+)
+```
+
+A tabela de frequências mostra que a distribuição da amostra pelos estratos reflete a alocação ótima de Neyman, com maior concentração no estrato A devido à sua alta variabilidade, e menor no estrato D, que é mais homogêneo.
+
+Para visualizar o comportamento das variáveis, geramos abaixo um gráfico de barras com a quantidade de entrevistados por estrato e um boxplot da renda por estrato, que evidencia a grande disparidade e a presença de valores extremos (*outliers*) no estrato A.
+
+```{r, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = 'Gráfico de barras indicando a quantidade de indivíduos amostrados por estrato.'}
+# Gráfico 1: Quantidade de Amostrados por Estrato
+ggplot(amostra_final, aes(x = estrato, fill = estrato)) +
+  geom_bar() +
+  labs(
+    title = "Quantidade de Indivíduos Amostrados por Estrato",
+    x = "Estrato (Classe de Renda)",
+    y = "Frequência Absoluta (n_h)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+```{r, echo = TRUE, fig.width = 6, fig.height = 4, fig.cap = 'Boxplot mostrando o comportamento da variável Renda por estrato.'}
+# Gráfico 2: Boxplot da Renda por Estrato
+ggplot(amostra_final, aes(x = estrato, y = renda, fill = estrato)) +
+  geom_boxplot() +
+  labs(
+    title = "Distribuição da Renda por Estrato na Amostra",
+    x = "Estrato",
+    y = "Renda (R$)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+
+#### Estimativas para Variáveis Quantitativas
+
+Abaixo calculamos as estimativas pontuais, os erros padrão e os intervalos de confiança ($95\%$) para a Renda ($Y_1$), Idade ($Y_2$) e Gastos ($Y_3$). Como a amostragem é com reposição, a variância não inclui o fator de correção para população finita.
+
+```{r, echo = TRUE}
+estimar_quantitativa <- function(variavel, nome_variavel) {
+  medias_h <- tapply(amostra_final[[variavel]], amostra_final$estrato, mean)[c("A", "B", "C", "D")]
+  var_h    <- tapply(amostra_final[[variavel]], amostra_final$estrato, var)[c("A", "B", "C", "D")]
+  
+  media_est     <- sum(W_h * medias_h)
+  var_media_est <- sum((W_h^2) * (var_h / n_h))
+  erro_padrao   <- sqrt(var_media_est)
+  
+  ic_inf    <- media_est - qnorm(0.975) * erro_padrao
+  ic_sup    <- media_est + qnorm(0.975) * erro_padrao
+  media_pop <- mean(pop[[variavel]])
+  
+  data.frame(
+    Variavel    = nome_variavel,
+    Media_Pop   = round(media_pop, 2),
+    Media_Est   = round(media_est, 2),
+    Erro_Padrao = round(erro_padrao, 2),
+    IC_95       = sprintf("[%.2f; %.2f]", ic_inf, ic_sup),
+    stringsAsFactors = FALSE
+  )
+}
+
+res_quant <- rbind(
+  estimar_quantitativa("renda", "Y1 - Renda (R$)"),
+  estimar_quantitativa("idade", "Y2 - Idade (anos)"),
+  estimar_quantitativa("gasto", "Y3 - Gastos (R$)")
+)
+
+kable(
+  res_quant,
+  col.names = c("Variável", "Média Real", "Média Estimada", "Erro Padrão", "IC (95%)"),
+  caption = "Estimativas das médias populacionais para as variáveis quantitativas.",
+  align = "lrrrr",
+  row.names = FALSE
+)
+```
+
+As estimativas obtidas para as variáveis quantitativas mostram que a amostragem estratificada com reposição foi bastante precisa. Em todos os casos, a média real da população ficou dentro do intervalo de confiança de $95\%$ calculado a partir da amostra. Para a Renda ($Y_1$), a estimativa foi de R\$ $4.589{,}45$, e o intervalo (de R\$ $4.504{,}75$ a R\$ $4.674{,}15$) contém a média populacional verdadeira de R\$ $4.581{,}66$. O mesmo comportamento ocorre para a Idade ($Y_2$) e o Gasto ($Y_3$), cujas médias estimadas ($42{,}70$ anos e R\$ $1.285{,}35$) ficaram extremamente próximas das reais ($41{,}88$ anos e R\$ $1.280{,}79$). Isso confirma que o plano amostral adotado, com pouco mais de $1.200$ entrevistados, foi capaz de representar muito bem as características da população de $200.000$ pessoas.
+
+
+#### Estimativas para Variáveis Qualitativas
+
+Abaixo calculamos as proporções estimadas, erros padrão e intervalos de confiança ($95\%$) para o Sexo ($Y_4$) e o Estado Civil ($Y_5$).
+
+```{r, echo = TRUE}
+estimar_proporcao <- function(variavel, categoria, nome_variavel) {
+  props_h <- tapply(
+    amostra_final[[variavel]] == categoria,
+    amostra_final$estrato,
+    mean
+  )[c("A", "B", "C", "D")]
+  
+  prop_est     <- sum(W_h * props_h)
+  var_prop_est <- sum((W_h^2) * (props_h * (1 - props_h) / (n_h - 1)))
+  erro_padrao  <- sqrt(var_prop_est)
+  
+  ic_inf   <- prop_est - qnorm(0.975) * erro_padrao
+  ic_sup   <- prop_est + qnorm(0.975) * erro_padrao
+  prop_pop <- mean(pop[[variavel]] == categoria)
+  
+  data.frame(
+    Variavel    = nome_variavel,
+    Categoria   = as.character(categoria),
+    Prop_Pop    = sprintf("%.2f%%", prop_pop * 100),
+    Prop_Est    = sprintf("%.2f%%", prop_est * 100),
+    Erro_Padrao = sprintf("%.2f%%", erro_padrao * 100),
+    IC_95       = sprintf("[%.2f%%; %.2f%%]", ic_inf * 100, ic_sup * 100),
+    stringsAsFactors = FALSE
+  )
+}
+
+res_sexo <- rbind(
+  estimar_proporcao("sexo", "masc", "Y4 - Sexo"),
+  estimar_proporcao("sexo", "fem", "Y4 - Sexo")
+)
+
+res_ecivil <- do.call(
+  rbind,
+  lapply(unique(pop$ecivil), function(c) estimar_proporcao("ecivil", c, "Y5 - Estado Civil"))
+)
+
+res_qual <- rbind(res_sexo, res_ecivil)
+
+kable(
+  res_qual,
+  col.names = c("Variável", "Categoria", "Prop. Real", "Prop. Estimada", "Erro Padrão", "IC (95%)"),
+  caption = "Estimativas das proporções populacionais para as variáveis qualitativas.",
+  align = "llrrrr",
+  row.names = FALSE
+)
+```
+
+Os resultados para as variáveis qualitativas também demonstram a boa qualidade do plano amostral. Para a variável Sexo ($Y_4$), a proporção estimada de mulheres foi de $53{,}01\%$ e a de homens $46{,}99\%$. Em ambos os casos, as proporções reais da população ($51{,}07\%$ e $48{,}93\%$, respectivamente) estão contidas dentro dos intervalos de confiança de $95\%$.
+
+O mesmo padrão de precisão se repete para o Estado Civil ($Y_5$). Todas as cinco categorias tiveram suas proporções populacionais reais capturadas pelos intervalos de confiança calculados. A categoria mais frequente, casado, foi estimada em $39{,}78\%$ (próxima dos $42{,}32\%$ reais), enquanto a menor categoria, viúvo, foi estimada em $1{,}76\%$ (próxima dos $3{,}00\%$ reais). Isso mostra que o tamanho amostral adotado foi suficiente para representar com exatidão tanto os grupos majoritários quanto os minoritários da população, mantendo erros padrão adequados.
